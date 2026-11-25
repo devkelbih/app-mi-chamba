@@ -88,6 +88,15 @@ class SelectWorkModalWidget extends StatelessWidget {
                           child: Icon(icon, color: color),
                         ),
                         title: Text(trabajo.nombre),
+                        subtitle: trabajo.negocioNombre != null
+                            ? Text(
+                                trabajo.negocioNombre!,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.grey[500],
+                                ),
+                              )
+                            : null,
                         trailing: Text(
                           'S/. ${trabajo.pagoPredeterminado.toStringAsFixed(2)}',
                           style: const TextStyle(

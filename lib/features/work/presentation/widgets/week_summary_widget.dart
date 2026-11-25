@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mi_semana/features/work/domain/entities/constants/months_constants.dart';
+import 'package:mi_semana/features/work/domain/entities/resumen_semana.dart';
 import 'package:mi_semana/features/work/domain/repositories/trabajo_repositorio.dart';
+import 'package:mi_semana/features/work/domain/usecases/marcar_negocio_semana_como_pagado.dart';
 import 'package:mi_semana/features/work/domain/usecases/marcar_semana_como_pagada.dart';
 import 'package:mi_semana/features/work/domain/usecases/obtener_detalle_semanal.dart';
 import 'package:mi_semana/features/work/domain/usecases/verificar_semana_pagada.dart';
@@ -27,22 +29,44 @@ class WeekSummaryWidget extends StatelessWidget {
     return 'S/ ${cantidad.toStringAsFixed(2)}';
   }
 
-  Widget _buildPaymentStatusChip(bool estaPagada) {
-    final paymentColor = CalendarUiConstants.colorPorEstado(estaPagada);
-    final text = estaPagada ? 'Pagada' : 'Pendiente';
+  bool _esMismoDia(DateTime a, DateTime b) {
+    return a.year == b.year && a.month == b.month && a.day == b.day;
+  }
+
+  Widget _buildPaymentStatusChip(ResumenSemana resumen) {
+    final bool esParcial =
+        !resumen.estaPagada &&
+        resumen.totalCobrado > 0 &&
+        resumen.totalPendiente > 0;
+
+    final Color paymentColor = resumen.estaPagada
+        ? CalendarUiConstants.paidColor
+        : (esParcial ? Colors.orange : Colors.red);
+
+    final String text = resumen.estaPagada
+        ? 'Pagada'
+        : (esParcial ? 'Parcial' : 'Pendiente');
 
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(
-          estaPagada ? Icons.payments_rounded : Icons.pending_actions_rounded,
+          resumen.estaPagada
+              ? Icons.payments_rounded
+              : (esParcial
+                  ? Icons.hourglass_top_rounded
+                  : Icons.pending_actions_rounded),
           color: paymentColor,
-          size: 18,
+          size: 16,
         ),
         const SizedBox(width: 4),
         Text(
           text,
-          style: TextStyle(fontWeight: FontWeight.w600, color: paymentColor),
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 12,
+            color: paymentColor,
+          ),
         ),
       ],
     );
@@ -58,6 +82,7 @@ class WeekSummaryWidget extends StatelessWidget {
               ObtenerDetalleSemanal(repo),
               MarcarSemanaComoPagada(repo),
               VerificarSemanaPagada(repo),
+              MarcarNegocioSemanaComoPagado(repo),
             );
           },
           child: WeeklyDetailScreen(
@@ -76,9 +101,11 @@ class WeekSummaryWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Coincidencia exacta por fecha de inicio de semana (Lunes)
+    // Previene colisiones de número de semana entre años distintos
     final semanasConDatos = weeks.where((week) {
       return viewModel.resumenSemanas.any(
-        (r) => r.weekNumber == week.weekNumber,
+        (r) => _esMismoDia(r.startDate, week.start),
       );
     }).toList();
 
@@ -93,14 +120,11 @@ class WeekSummaryWidget extends StatelessWidget {
         ),
       ),
       padding: const EdgeInsets.only(top: 10, left: 16, right: 16, bottom: 16),
-
-      // LayoutBuilder permite conocer el alto disponible y evitar overflow
       child: LayoutBuilder(
         builder: (context, constraints) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header fijo
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: Row(
@@ -119,13 +143,9 @@ class WeekSummaryWidget extends StatelessWidget {
                   ],
                 ),
               ),
-
-              // Contenido flexible que se adapta al espacio disponible
               Expanded(
                 child: estaCargando
                     ? const Center(child: CircularProgressIndicator())
-
-                    // Estado vacío con scroll seguro para evitar overflow
                     : semanasConDatos.isEmpty
                         ? SingleChildScrollView(
                             child: ConstrainedBox(
@@ -146,8 +166,6 @@ class WeekSummaryWidget extends StatelessWidget {
                               ),
                             ),
                           )
-
-                        // Lista normal
                         : ListView.builder(
                             itemCount: semanasConDatos.length,
                             padding: EdgeInsets.zero,
@@ -155,7 +173,7 @@ class WeekSummaryWidget extends StatelessWidget {
                               final week = semanasConDatos[index];
                               final resumenSemana =
                                   viewModel.resumenSemanas.firstWhere(
-                                (r) => r.weekNumber == week.weekNumber,
+                                (r) => _esMismoDia(r.startDate, week.start),
                               );
 
                               final startDate = week.start;
@@ -199,7 +217,6 @@ class WeekSummaryWidget extends StatelessWidget {
                                           ),
                                         ),
                                         const SizedBox(width: 15),
-
                                         Expanded(
                                           child: Column(
                                             crossAxisAlignment:
@@ -222,7 +239,7 @@ class WeekSummaryWidget extends StatelessWidget {
                                                     ),
                                                   ),
                                                   _buildPaymentStatusChip(
-                                                    resumenSemana.estaPagada,
+                                                    resumenSemana,
                                                   ),
                                                 ],
                                               ),
@@ -264,7 +281,6 @@ class WeekSummaryWidget extends StatelessWidget {
                                             ],
                                           ),
                                         ),
-
                                         Icon(
                                           Icons.chevron_right_rounded,
                                           color: weekColor,

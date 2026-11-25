@@ -2,9 +2,11 @@ import 'package:mi_semana/features/work/data/datasources/trabajo_local_data_sour
 import 'package:mi_semana/features/work/data/mappers/trabajo_dia_mapper.dart';
 import 'package:mi_semana/features/work/data/mappers/trabajo_dia_model_mapper.dart';
 import 'package:mi_semana/features/work/data/models/estado_dia_calendario_model.dart';
+import 'package:mi_semana/features/work/data/models/negocio_model.dart';
 import 'package:mi_semana/features/work/data/models/semana_pagada_model.dart';
 import 'package:mi_semana/features/work/data/models/trabajo_catalog_model.dart';
 import 'package:mi_semana/features/work/domain/entities/estado_dia_calendario.dart';
+import 'package:mi_semana/features/work/domain/entities/negocio.dart';
 import 'package:mi_semana/features/work/domain/entities/semana_pagada.dart';
 import 'package:mi_semana/features/work/domain/entities/trabajo_catalogo.dart';
 import 'package:mi_semana/features/work/domain/entities/trabajo_dia.dart';
@@ -19,6 +21,35 @@ class TrabajoRepositorioImpl implements TrabajoRepositorio {
   final TrabajoLocalDataSource dataSource;
 
   TrabajoRepositorioImpl(this.dataSource);
+
+  // ============================================================
+  // ========== NEGOCIOS ========================================
+  // ============================================================
+
+  @override
+  Future<List<Negocio>> obtenerNegocios() async {
+    final modelos = await dataSource.getNegocios();
+    return modelos.map((m) => m.toEntity()).toList();
+  }
+
+  @override
+  Future<Negocio> agregarNegocio(Negocio negocio) async {
+    final model = NegocioModel.fromEntity(negocio);
+    final id = await dataSource.insertarNegocio(model);
+    return negocio.copyWith(id: id);
+  }
+
+  @override
+  Future<Negocio> actualizarNegocio(Negocio negocio) async {
+    final model = NegocioModel.fromEntity(negocio);
+    await dataSource.actualizarNegocio(model);
+    return negocio;
+  }
+
+  @override
+  Future<int> eliminarNegocio(int id) async {
+    return await dataSource.eliminarNegocio(id);
+  }
 
   // ============================================================
   // ========== TRABAJOS (ENTIDAD PRINCIPAL) ====================
@@ -36,6 +67,10 @@ class TrabajoRepositorioImpl implements TrabajoRepositorio {
         pagoPredeterminado: m.pagoPredeterminado,
         color: m.color,
         icono: m.icono,
+        negocioId: m.negocioId,
+        negocioNombre: m.negocioNombre,
+        negocioColorId: m.negocioColorId,
+        negocioIconoId: m.negocioIconoId,
       );
     }).toList();
   }
@@ -43,31 +78,16 @@ class TrabajoRepositorioImpl implements TrabajoRepositorio {
   /// Inserta un nuevo trabajo
   @override
   Future<Trabajo> agregarTrabajo(Trabajo trabajo) async {
-    final model = TrabajoCatalogoModel(
-      id: trabajo.id,
-      nombre: trabajo.nombre,
-      pagoPredeterminado: trabajo.pagoPredeterminado,
-      color: trabajo.color,
-      icono: trabajo.icono,
-    );
+    final model = TrabajoCatalogoModel.fromEntity(trabajo);
 
-    // El datasource devuelve el ID generado
     final id = await dataSource.insertarTrabajo(model);
-
-    // Se retorna la ENTIDAD, no el modelo
     return trabajo.copyWith(id: id);
   }
 
   /// Actualiza un trabajo existente
   @override
   Future<Trabajo> actualizarTrabajo(Trabajo trabajo) async {
-    final model = TrabajoCatalogoModel(
-      id: trabajo.id,
-      nombre: trabajo.nombre,
-      pagoPredeterminado: trabajo.pagoPredeterminado,
-      color: trabajo.color,
-      icono: trabajo.icono,
-    );
+    final model = TrabajoCatalogoModel.fromEntity(trabajo);
 
     await dataSource.actualizarTrabajo(model);
     return trabajo;
@@ -115,6 +135,12 @@ class TrabajoRepositorioImpl implements TrabajoRepositorio {
   @override
   Future<void> eliminarTrabajoDia(int id) async {
     await dataSource.eliminarTrabajoDia(id);
+  }
+
+  /// Actualiza el estado de pago de una actividad individual
+  @override
+  Future<void> actualizarEstadoPagoDetalle(int detalleId, bool estaPagado) async {
+    await dataSource.actualizarEstadoPagoDetalle(detalleId, estaPagado);
   }
 
   // ============================================================
@@ -167,6 +193,28 @@ class TrabajoRepositorioImpl implements TrabajoRepositorio {
       await dataSource.actualizarEstadoPagoPorRango(inicio, fin, estaPagado);
     } catch (e) {
       throw Exception('Error en repositorio al actualizar estado de pago: $e');
+    }
+  }
+
+  /// Actualiza el estado de pago de un negocio específico en un rango
+  @override
+  Future<void> actualizarEstadoPagoPorRangoYNegocio({
+    required DateTime inicio,
+    required DateTime fin,
+    required int? negocioId,
+    required bool estaPagado,
+  }) async {
+    try {
+      await dataSource.actualizarEstadoPagoPorRangoYNegocio(
+        inicio: inicio,
+        fin: fin,
+        negocioId: negocioId,
+        estaPagado: estaPagado,
+      );
+    } catch (e) {
+      throw Exception(
+        'Error en repositorio al actualizar estado de pago por negocio: $e',
+      );
     }
   }
 

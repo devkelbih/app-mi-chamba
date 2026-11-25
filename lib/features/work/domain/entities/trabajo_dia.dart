@@ -5,12 +5,14 @@ class TrabajoDia {
   final int? id;
   final DateTime fecha;
   final bool estaPagado;
+  final String? comentario;
   final List<TrabajoDiaDetalle> detalles;
 
   const TrabajoDia({
     this.id,
     required this.fecha,
     this.estaPagado = false,
+    this.comentario,
     this.detalles = const [],
   });
 
@@ -18,12 +20,15 @@ class TrabajoDia {
     int? id,
     DateTime? fecha,
     bool? estaPagado,
+    String? comentario,
+    bool clearComentario = false,
     List<TrabajoDiaDetalle>? detalles,
   }) {
     return TrabajoDia(
       id: id ?? this.id,
       fecha: fecha ?? this.fecha,
       estaPagado: estaPagado ?? this.estaPagado,
+      comentario: clearComentario ? null : (comentario ?? this.comentario),
       detalles: detalles ?? this.detalles,
     );
   }

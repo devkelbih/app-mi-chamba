@@ -7,6 +7,10 @@ class TrabajoCatalogoModel extends Trabajo {
     required super.pagoPredeterminado,
     required super.color,
     required super.icono,
+    super.negocioId,
+    super.negocioNombre,
+    super.negocioColorId,
+    super.negocioIconoId,
   });
 
   factory TrabajoCatalogoModel.fromMap(Map<String, dynamic> map) {
@@ -16,6 +20,24 @@ class TrabajoCatalogoModel extends Trabajo {
       pagoPredeterminado: (map['pago_predeterminado'] as num).toDouble(),
       color: map['color'] as int,
       icono: map['icono'] as int,
+      negocioId: map['negocio_id'] as int?,
+      negocioNombre: map['negocio_nombre'] as String?,
+      negocioColorId: map['negocio_color'] as int?,
+      negocioIconoId: map['negocio_icono'] as int?,
+    );
+  }
+
+  factory TrabajoCatalogoModel.fromEntity(Trabajo entity) {
+    return TrabajoCatalogoModel(
+      id: entity.id,
+      nombre: entity.nombre,
+      pagoPredeterminado: entity.pagoPredeterminado,
+      color: entity.color,
+      icono: entity.icono,
+      negocioId: entity.negocioId,
+      negocioNombre: entity.negocioNombre,
+      negocioColorId: entity.negocioColorId,
+      negocioIconoId: entity.negocioIconoId,
     );
   }
 
@@ -26,6 +48,7 @@ class TrabajoCatalogoModel extends Trabajo {
       'pago_predeterminado': pagoPredeterminado,
       'color': color,
       'icono': icono,
+      'negocio_id': negocioId,
     };
   }
 }

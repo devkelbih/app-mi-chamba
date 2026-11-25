@@ -1,7 +1,12 @@
 import 'package:mi_semana/core/services/exception_handler_of_db.dart';
 import 'package:mi_semana/core/state/action_state_manager.dart';
 import 'package:mi_semana/core/state/base_vm_state_manager.dart';
+import 'package:mi_semana/features/work/domain/entities/negocio.dart';
 import 'package:mi_semana/features/work/domain/entities/trabajo_catalogo.dart';
+import 'package:mi_semana/features/work/domain/usecases/business/actualizar_negocio.dart';
+import 'package:mi_semana/features/work/domain/usecases/business/agregar_negocio.dart';
+import 'package:mi_semana/features/work/domain/usecases/business/eliminar_negocio.dart';
+import 'package:mi_semana/features/work/domain/usecases/business/obtener_negocios.dart';
 import 'package:mi_semana/features/work/domain/usecases/work/actualizar_trabajo.dart';
 import 'package:mi_semana/features/work/domain/usecases/work/agregar_trabajo.dart';
 import 'package:mi_semana/features/work/domain/usecases/work/eliminar_trabajo.dart';
@@ -52,6 +57,12 @@ class CatalogWorkViewmodel extends BaseVmStateManager
   /// Caso de uso encargado de eliminar un trabajo.
   final EliminarTrabajo eliminarTrabajoUseCase;
 
+  // Casos de uso de negocios
+  final ObtenerNegocios? obtenerNegociosUseCase;
+  final AgregarNegocio? agregarNegocioUseCase;
+  final ActualizarNegocio? actualizarNegocioUseCase;
+  final EliminarNegocio? eliminarNegocioUseCase;
+
   // ===============================================================
   // REFERENCIA OPCIONAL A OTRO VIEWMODEL
   // ===============================================================
@@ -66,14 +77,15 @@ class CatalogWorkViewmodel extends BaseVmStateManager
   WeeklySummaryViewmodel? weeklySummaryViewmodel;
 
   /// Crea una instancia de [CatalogWorkViewmodel].
-  ///
-  /// Tods los casos de uso son obligatorios para garantizar
-  /// que el ViewModel pueda cumplir sus responsabilidades.
   CatalogWorkViewmodel({
     required this.obtenerTrabajosUseCase,
     required this.agregarTrabajoUseCase,
     required this.actualizarTrabajoUseCase,
     required this.eliminarTrabajoUseCase,
+    this.obtenerNegociosUseCase,
+    this.agregarNegocioUseCase,
+    this.actualizarNegocioUseCase,
+    this.eliminarNegocioUseCase,
   });
 
   // ===============================================================
@@ -81,41 +93,90 @@ class CatalogWorkViewmodel extends BaseVmStateManager
   // ===============================================================
 
   /// Fuente de verdad del listado de trabajos.
-  ///
-  /// Este estado es privado y solo puede ser modificado
-  /// internamente por el ViewModel.
   List<Trabajo> _trabajos = [];
 
   /// Retorna el listado actual de trabajos.
-  ///
-  /// La UI puede leer este estado, pero nunca modificarlo
-  /// directamente.
   List<Trabajo> get trabajos => _trabajos;
+
+  /// Listado de negocios registrados.
+  List<Negocio> _negocios = [];
+  List<Negocio> get negocios => _negocios;
 
   // ===============================================================
   // OPERACIONES CRUD
   // ===============================================================
 
-  /// Carga el listado de trabajos desde el dominio.
-  ///
-  /// ### Flujo
-  /// 1. Activa el estado global de carga.
-  /// 2. Ejecuta el caso de uso correspondiente.
-  /// 3. Actualiza el estado local con los resultados.
-  /// 4. Maneja errores y emite mensajes de UI.
-  ///
-  /// El estado de carga se desactiva siempre,
-  /// independientemente del resultado.
+  /// Carga el listado de trabajos y negocios desde el dominio.
   Future<void> cargarTrabajos() async {
     isLoading = true;
     try {
       final result = await obtenerTrabajosUseCase();
       _trabajos = result;
+      if (obtenerNegociosUseCase != null) {
+        _negocios = await obtenerNegociosUseCase!();
+      }
     } catch (e) {
       handleException(e, operation: "cargar trabajos");
     } finally {
       isLoading = false;
       safeNotify();
+    }
+  }
+
+  Future<void> cargarNegocios() async {
+    if (obtenerNegociosUseCase == null) return;
+    try {
+      _negocios = await obtenerNegociosUseCase!();
+      safeNotify();
+    } catch (e) {
+      handleException(e, operation: "cargar negocios");
+    }
+  }
+
+  Future<Negocio?> agregarNegocio(Negocio negocio) async {
+    if (agregarNegocioUseCase == null) return null;
+    try {
+      final nuevo = await agregarNegocioUseCase!(negocio);
+      _negocios.add(nuevo);
+      emitMessage("Negocio agregado con éxito", success: true);
+      safeNotify();
+      return nuevo;
+    } catch (e) {
+      handleException(e, operation: "agregar negocio");
+      return null;
+    }
+  }
+
+  Future<bool> actualizarNegocio(Negocio negocio) async {
+    if (actualizarNegocioUseCase == null) return false;
+    try {
+      final actualizado = await actualizarNegocioUseCase!(negocio);
+      final idx = _negocios.indexWhere((n) => n.id == actualizado.id);
+      if (idx != -1) {
+        _negocios[idx] = actualizado;
+      }
+      await cargarTrabajos();
+      emitMessage("Negocio actualizado", success: true);
+      safeNotify();
+      return true;
+    } catch (e) {
+      handleException(e, operation: "actualizar negocio");
+      return false;
+    }
+  }
+
+  Future<bool> eliminarNegocio(int id) async {
+    if (eliminarNegocioUseCase == null) return false;
+    try {
+      await eliminarNegocioUseCase!(id);
+      _negocios.removeWhere((n) => n.id == id);
+      await cargarTrabajos();
+      emitMessage("Negocio eliminado", success: true);
+      safeNotify();
+      return true;
+    } catch (e) {
+      handleException(e, operation: "eliminar negocio");
+      return false;
     }
   }
 

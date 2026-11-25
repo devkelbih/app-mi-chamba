@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mi_semana/core/services/notification_service.dart';
 import 'package:mi_semana/features/setting/presentation/screens/settings_screen.dart';
 import 'package:mi_semana/features/setting/presentation/viewmodels/settings_viewmodel.dart';
+import 'package:mi_semana/features/work/domain/usecases/verificar_registro_ayer.dart';
 import 'package:mi_semana/features/work/presentation/screens/catalog_work_screen.dart';
 import 'package:provider/provider.dart';
 
@@ -44,8 +45,10 @@ class BottomAppBarWidget extends StatelessWidget {
                   context,
                   MaterialPageRoute(
                     builder: (_) => ChangeNotifierProvider(
-                      create: (_) =>
-                          SettingsViewModel(NotificationService()),
+                      create: (innerContext) => SettingsViewModel(
+                        NotificationService(),
+                        innerContext.read<VerificarRegistroAyer>(),
+                      ),
                       child: const SettingsScreen(),
                     ),
                   ),

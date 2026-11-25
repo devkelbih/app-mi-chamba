@@ -39,9 +39,16 @@ import 'package:mi_semana/features/work/domain/usecases/work/agregar_trabajo.dar
 import 'package:mi_semana/features/work/domain/usecases/work/actualizar_trabajo.dart';
 import 'package:mi_semana/features/work/domain/usecases/work/eliminar_trabajo.dart';
 
+import 'package:mi_semana/features/work/domain/usecases/business/obtener_negocios.dart';
+import 'package:mi_semana/features/work/domain/usecases/business/agregar_negocio.dart';
+import 'package:mi_semana/features/work/domain/usecases/business/actualizar_negocio.dart';
+import 'package:mi_semana/features/work/domain/usecases/business/eliminar_negocio.dart';
+import 'package:mi_semana/features/work/domain/usecases/marcar_negocio_semana_como_pagado.dart';
+
 import 'package:mi_semana/features/work/domain/usecases/verificar_semana_pagada.dart';
 import 'package:mi_semana/features/work/domain/usecases/obtener_estado_dias_mensual.dart';
 import 'package:mi_semana/features/work/domain/usecases/obtener_resumen_semanal.dart';
+import 'package:mi_semana/features/work/domain/usecases/verificar_registro_ayer.dart';
 
 import 'package:mi_semana/features/work/domain/usecases/daily_work/guardar_trabajo_dia.dart';
 import 'package:mi_semana/features/work/domain/usecases/daily_work/actualizar_trabajo_dia.dart';
@@ -70,17 +77,12 @@ import 'package:mi_semana/features/setting/presentation/viewmodels/data_reset_vi
 // -----------------------------------------------------------------------------
 // MAIN ENTRY POINT
 // -----------------------------------------------------------------------------
-// Aquí se inicializan:
-// - Binding de Flutter
-// - Orientación de pantalla
-// - Zonas horarias
-// - Servicio de notificaciones
-// -----------------------------------------------------------------------------
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Forzar orientación vertical
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+
   // CONFIGURACIÓN BORDE A BORDE (EDGE-TO-EDGE) PARA ANDROID 15+
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(
@@ -91,6 +93,7 @@ Future<void> main() async {
       systemNavigationBarIconBrightness: Brightness.dark,
     ),
   );
+
   // Inicializar zonas horarias
   tz.initializeTimeZones();
   tz.setLocalLocation(tz.getLocation('America/Lima'));
@@ -105,12 +108,6 @@ Future<void> main() async {
 
 // -----------------------------------------------------------------------------
 // ROOT WIDGET
-// -----------------------------------------------------------------------------
-// Configura:
-// - Inyección de dependencias (Provider)
-// - Tema (claro/oscuro)
-// - Localización
-// - Pantalla inicial (Splash)
 // -----------------------------------------------------------------------------
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
@@ -156,6 +153,10 @@ class MyApp extends StatelessWidget {
           create: (context) =>
               ObtenerResumenSemanal(context.read<TrabajoRepositorio>()),
         ),
+        Provider<VerificarRegistroAyer>(
+          create: (context) =>
+              VerificarRegistroAyer(context.read<TrabajoRepositorio>()),
+        ),
         Provider<ObtenerTrabajos>(
           create: (context) =>
               ObtenerTrabajos(context.read<TrabajoRepositorio>()),
@@ -171,6 +172,26 @@ class MyApp extends StatelessWidget {
         Provider<EliminarTrabajo>(
           create: (context) =>
               EliminarTrabajo(context.read<TrabajoRepositorio>()),
+        ),
+        Provider<ObtenerNegocios>(
+          create: (context) =>
+              ObtenerNegocios(context.read<TrabajoRepositorio>()),
+        ),
+        Provider<AgregarNegocio>(
+          create: (context) =>
+              AgregarNegocio(context.read<TrabajoRepositorio>()),
+        ),
+        Provider<ActualizarNegocio>(
+          create: (context) =>
+              ActualizarNegocio(context.read<TrabajoRepositorio>()),
+        ),
+        Provider<EliminarNegocio>(
+          create: (context) =>
+              EliminarNegocio(context.read<TrabajoRepositorio>()),
+        ),
+        Provider<MarcarNegocioSemanaComoPagado>(
+          create: (context) =>
+              MarcarNegocioSemanaComoPagado(context.read<TrabajoRepositorio>()),
         ),
         Provider<GuardarTrabajoDia>(
           create: (context) => GuardarTrabajoDia(
@@ -206,6 +227,10 @@ class MyApp extends StatelessWidget {
             agregarTrabajoUseCase: context.read<AgregarTrabajo>(),
             actualizarTrabajoUseCase: context.read<ActualizarTrabajo>(),
             eliminarTrabajoUseCase: context.read<EliminarTrabajo>(),
+            obtenerNegociosUseCase: context.read<ObtenerNegocios>(),
+            agregarNegocioUseCase: context.read<AgregarNegocio>(),
+            actualizarNegocioUseCase: context.read<ActualizarNegocio>(),
+            eliminarNegocioUseCase: context.read<EliminarNegocio>(),
           ),
         ),
         ChangeNotifierProvider(
@@ -226,6 +251,7 @@ class MyApp extends StatelessWidget {
             obtenerTrabajoDiaPorFechaUseCase: context
                 .read<ObtenerTrabajoDiaPorFecha>(),
             eliminarTrabajoDiaUseCase: context.read<EliminarTrabajoDia>(),
+            verificarRegistroAyer: context.read<VerificarRegistroAyer>(),
           ),
         ),
         ChangeNotifierProvider(
@@ -233,7 +259,10 @@ class MyApp extends StatelessWidget {
               DataResetViewModel(context.read<ResetApplicationData>()),
         ),
         ChangeNotifierProvider(
-          create: (context) => SettingsViewModel(NotificationService()),
+          create: (context) => SettingsViewModel(
+            NotificationService(),
+            context.read<VerificarRegistroAyer>(),
+          ),
         ),
         ChangeNotifierProvider(
           create: (_) {

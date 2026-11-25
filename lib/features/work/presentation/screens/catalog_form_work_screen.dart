@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mi_semana/core/utils/validate_inputs.dart';
 import 'package:mi_semana/features/work/domain/entities/constants/work_constants.dart';
+import 'package:mi_semana/features/work/domain/entities/negocio.dart';
 import 'package:provider/provider.dart';
 import '../../domain/entities/trabajo_catalogo.dart';
 import '../viewmodels/catalog_work_viewmodel.dart';
@@ -20,6 +21,7 @@ class _CatalogFormWorkScreenState extends State<CatalogFormWorkScreen> {
   late TextEditingController pagoController;
   late int colorId;
   late int iconoId;
+  int? negocioId;
 
   @override
   void initState() {
@@ -32,6 +34,7 @@ class _CatalogFormWorkScreenState extends State<CatalogFormWorkScreen> {
     );
     colorId = widget.trabajo?.color ?? 1;
     iconoId = widget.trabajo?.icono ?? 1;
+    negocioId = widget.trabajo?.negocioId;
   }
 
   @override
@@ -39,6 +42,63 @@ class _CatalogFormWorkScreenState extends State<CatalogFormWorkScreen> {
     nombreController.dispose();
     pagoController.dispose();
     super.dispose();
+  }
+
+  Future<void> _mostrarDialogoNuevoNegocio() async {
+    final nameCtrl = TextEditingController();
+    final dialogFormKey = GlobalKey<FormState>();
+
+    final nuevo = await showDialog<Negocio>(
+      context: context,
+      builder: (dialogCtx) {
+        return AlertDialog(
+          title: const Text('Nuevo Negocio / Lugar'),
+          content: Form(
+            key: dialogFormKey,
+            child: TextFormField(
+              controller: nameCtrl,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Nombre del negocio',
+                hintText: 'Ej. Panadería, Taller, Cachuelos',
+              ),
+              validator: (v) {
+                if (v == null || v.trim().isEmpty) {
+                  return 'Ingresa un nombre';
+                }
+                return null;
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: const Text('Cancelar'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                if (!dialogFormKey.currentState!.validate()) return;
+                final vm = context.read<CatalogWorkViewmodel>();
+                final created = await vm.agregarNegocio(
+                  Negocio(nombre: nameCtrl.text.trim()),
+                );
+                if (dialogCtx.mounted) {
+                  Navigator.pop(dialogCtx, created);
+                }
+              },
+              child: const Text('Crear'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (nuevo != null && mounted) {
+      setState(() {
+        negocioId = nuevo.id;
+      });
+    }
   }
 
   Future<void> _guardar() async {
@@ -55,9 +115,8 @@ class _CatalogFormWorkScreenState extends State<CatalogFormWorkScreen> {
       pagoPredeterminado: pago,
       color: colorId,
       icono: iconoId,
+      negocioId: negocioId,
     );
-
-    //showLoadingDialog();
 
     try {
       final bool success = widget.trabajo == null
@@ -69,9 +128,7 @@ class _CatalogFormWorkScreenState extends State<CatalogFormWorkScreen> {
       if (success) {
         Navigator.pop(context, true);
       }
-    } finally {
-      //hideLoadingDialog();
-    }
+    } finally {}
   }
 
   @override
@@ -133,6 +190,64 @@ class _CatalogFormWorkScreenState extends State<CatalogFormWorkScreen> {
                           return 'El pago debe ser un número mayor a 0.';
                         }
                         return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      "Negocio / Empleador (Opcional):",
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    Consumer<CatalogWorkViewmodel>(
+                      builder: (_, vm, _) {
+                        final negocios = vm.negocios;
+                        final tieneValido =
+                            negocioId == null || negocios.any((n) => n.id == negocioId);
+                        final selectedValue = tieneValido ? negocioId : null;
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            DropdownButtonFormField<int?>(
+                              key: ValueKey(selectedValue),
+                              initialValue: selectedValue,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                prefixIcon: Icon(Icons.business_outlined),
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                              ),
+                              items: [
+                                const DropdownMenuItem<int?>(
+                                  value: null,
+                                  child: Text('Sin negocio / General'),
+                                ),
+                                ...negocios.map(
+                                  (n) => DropdownMenuItem<int?>(
+                                    value: n.id,
+                                    child: Text(n.nombre),
+                                  ),
+                                ),
+                              ],
+                              onChanged: (val) {
+                                setState(() => negocioId = val);
+                              },
+                            ),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton.icon(
+                                onPressed: _mostrarDialogoNuevoNegocio,
+                                icon: const Icon(Icons.add, size: 16),
+                                label: const Text(
+                                  'Crear nuevo negocio',
+                                  style: TextStyle(fontSize: 13),
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
                       },
                     ),
                     const SizedBox(height: 20),

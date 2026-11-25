@@ -36,12 +36,7 @@ class _SettingsScreenContentState extends State<_SettingsScreenContent>
   @override
   void initState() {
     super.initState();
-
     WidgetsBinding.instance.addObserver(this);
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _syncPermissions();
-    });
   }
 
   @override
@@ -171,41 +166,25 @@ class _SettingsScreenContentState extends State<_SettingsScreenContent>
                 ),
 
                 _NotificationTile(
-                  icon: Icons.warning_amber,
+                  icon: Icons.warning_amber_rounded,
                   title: "Aviso si olvidaste ayer",
-                  timeLabel: "09:00",
-                  enabled: false, // inicia apagado
-                  onChanged: (v) {
-                    settingsVM.emitMessage(
-                      "Esta función estará disponible en futuras actualizaciones",
-                      success: true,
-                    );
-                  },
-                  onTap: () {
-                    settingsVM.emitMessage(
-                      "Esta función estará disponible en futuras actualizaciones",
-                      success: true,
-                    );
-                  },
+                  timeLabel: settingsVM.missedYesterdayReminderFormatted,
+                  enabled: settingsVM.missedYesterdayReminders,
+                  onChanged: settingsVM.setMissedYesterdayReminders,
+                  onTap: settingsVM.missedYesterdayReminders
+                      ? () => _selectMissedYesterdayTime(context, settingsVM)
+                      : null,
                 ),
 
                 _NotificationTile(
-                  icon: Icons.calendar_today,
-                  title: "Resumen semanal",
-                  timeLabel: "Dom 16:00",
-                  enabled: false,
-                  onChanged: (v) {
-                    settingsVM.emitMessage(
-                      "Esta función estará disponible en futuras actualizaciones",
-                      success: true,
-                    );
-                  },
-                  onTap: () {
-                    settingsVM.emitMessage(
-                      "Esta función estará disponible en futuras actualizaciones",
-                      success: true,
-                    );
-                  },
+                  icon: Icons.calendar_today_rounded,
+                  title: "Resumen semanal (Domingos)",
+                  timeLabel: settingsVM.weeklyReminderFormatted,
+                  enabled: settingsVM.weeklyReminders,
+                  onChanged: settingsVM.setWeeklyReminders,
+                  onTap: settingsVM.weeklyReminders
+                      ? () => _selectWeeklyTime(context, settingsVM)
+                      : null,
                 ),
               ],
             ],
@@ -280,7 +259,7 @@ class _SettingsScreenContentState extends State<_SettingsScreenContent>
   }
 
   // ==========================================================
-  // DIÁLOGOS
+  // DIÁLOGOS Y SELECTORES DE HORA
   // ==========================================================
   void _showResetConfirmation(
     BuildContext context,
@@ -345,28 +324,47 @@ class _SettingsScreenContentState extends State<_SettingsScreenContent>
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
-                      onPressed: () async {
+                                            onPressed: () async {
                         Navigator.of(dialogContext).pop();
 
-                        final success = await resetVM.resetAllData();
+                        // 1. Recibimos el resultado completo
+                        final result = await resetVM.resetApplicationData();
 
-                        if (!success) {
+                        // 2. Evaluamos la propiedad booleana dentro del resultado
+                        // (Revisa tu archivo data_reset_result.dart, cámbialo a result.isSuccess si es necesario)
+                        if (!result.success) { 
+                          if (!context.mounted) return;
                           AppToast.show(
-                            navigatorKey.currentContext!,
-                            message:
-                                "Ocurrió un error al restablecer los datos",
+                            context,
+                            message: "Error al restablecer datos",
                             isSuccess: false,
                           );
                           return;
                         }
-                        navigatorKey.currentState!.pushAndRemoveUntil(
+
+                        if (!context.mounted) return;
+
+                        AppToast.show(
+                          context,
+                          message: "Datos restablecidos correctamente",
+                          isSuccess: true,
+                        );
+
+                        await Future.delayed(
+                          const Duration(milliseconds: 1200),
+                        );
+
+                        final nav = navigatorKey.currentState;
+                        if (nav == null) return;
+
+                        nav.pushAndRemoveUntil(
                           MaterialPageRoute(
                             builder: (_) => const SplashScreen(),
                           ),
                           (route) => false,
                         );
 
-                        Future.microtask(() {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
                           RestartWidget.restart();
                         });
                       },
@@ -384,115 +382,141 @@ class _SettingsScreenContentState extends State<_SettingsScreenContent>
   }
 
   Future<void> _selectDailyTime(
-  BuildContext context,
-  SettingsViewModel settingsVM,
-) async {
-  DateTime tempPickedTime = DateTime(
-    0,
-    0,
-    0,
-    settingsVM.dailyReminderTime.hour,
-    settingsVM.dailyReminderTime.minute,
-  );
+    BuildContext context,
+    SettingsViewModel settingsVM,
+  ) async {
+    await _showTimeModal(
+      context: context,
+      title: "Hora del recordatorio diario",
+      initialTime: settingsVM.dailyReminderTime,
+      onSave: settingsVM.setDailyReminderTime,
+    );
+  }
 
-  await showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (context) {
-      return SafeArea(
-        child: Container(
-          margin: const EdgeInsets.only(top: 40),
-          decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(24),
+  Future<void> _selectWeeklyTime(
+    BuildContext context,
+    SettingsViewModel settingsVM,
+  ) async {
+    await _showTimeModal(
+      context: context,
+      title: "Hora del resumen dominical",
+      initialTime: settingsVM.weeklyReminderTime,
+      onSave: settingsVM.setWeeklyReminderTime,
+    );
+  }
+
+  Future<void> _selectMissedYesterdayTime(
+    BuildContext context,
+    SettingsViewModel settingsVM,
+  ) async {
+    await _showTimeModal(
+      context: context,
+      title: "Hora del aviso si olvidaste ayer",
+      initialTime: settingsVM.missedYesterdayReminderTime,
+      onSave: settingsVM.setMissedYesterdayReminderTime,
+    );
+  }
+
+  Future<void> _showTimeModal({
+    required BuildContext context,
+    required String title,
+    required TimeOfDay initialTime,
+    required Future<void> Function(TimeOfDay) onSave,
+  }) async {
+    DateTime tempPickedTime = DateTime(
+      0,
+      0,
+      0,
+      initialTime.hour,
+      initialTime.minute,
+    );
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        return SafeArea(
+          child: Container(
+            margin: const EdgeInsets.only(top: 40),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
+              ),
             ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                //  HANDLE (rayita)
-                Container(
-                  width: 40,
-                  height: 5,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: Colors.grey[400],
-                    borderRadius: BorderRadius.circular(10),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 5,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: Colors.grey[400],
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
-                ),
-
-                // TÍTULO
-                const Text(
-                  "Seleccionar hora",
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-
-                const SizedBox(height: 12),
-
-                // PICKER
-                SizedBox(
-                  height: 180,
-                  child: CupertinoDatePicker(
-                    mode: CupertinoDatePickerMode.time,
-                    use24hFormat: false,
-                    initialDateTime: tempPickedTime,
-                    onDateTimeChanged: (DateTime newDate) {
-                      tempPickedTime = newDate;
-                    },
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 180,
+                    child: CupertinoDatePicker(
+                      mode: CupertinoDatePickerMode.time,
+                      use24hFormat: false,
+                      initialDateTime: tempPickedTime,
+                      onDateTimeChanged: (DateTime newDate) {
+                        tempPickedTime = newDate;
+                      },
+                    ),
                   ),
-                ),
-
-                const SizedBox(height: 16),
-
-                // BOTONES
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text("Cancelar"),
                         ),
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text("Cancelar"),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-
-                        onPressed: () async {
-                          Navigator.pop(context);
-
-                          final picked = TimeOfDay(
-                            hour: tempPickedTime.hour,
-                            minute: tempPickedTime.minute,
-                          );
-
-                          await settingsVM.setDailyReminderTime(picked);
-                        },
-                        child: const Text("Guardar"),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () async {
+                            Navigator.pop(context);
+                            final picked = TimeOfDay(
+                              hour: tempPickedTime.hour,
+                              minute: tempPickedTime.minute,
+                            );
+                            await onSave(picked);
+                          },
+                          child: const Text("Guardar"),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      );
-    },
-  );
-}
+        );
+      },
+    );
+  }
 }
 
 /// HEADER DE SECCIÓN
@@ -551,14 +575,13 @@ class _NotificationTile extends StatelessWidget {
       title: Text(title),
       subtitle: enabled
           ? Text(
-              "$timeLabel • tocar para cambiar",
+              "$timeLabel • tocar para cambiar hora",
               style: const TextStyle(fontSize: 12),
             )
           : const Text(
-              "Activa para configurar",
+              "Desactivada",
               style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
-
       trailing: Switch(value: enabled, onChanged: onChanged),
       onTap: onTap,
     );

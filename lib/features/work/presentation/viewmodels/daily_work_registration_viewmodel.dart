@@ -1,4 +1,5 @@
 import 'package:mi_semana/core/services/exception_handler_of_db.dart';
+import 'package:mi_semana/core/services/notification_service.dart';
 import 'package:mi_semana/core/state/action_state_manager.dart';
 import 'package:mi_semana/core/state/base_vm_state_manager.dart';
 import 'package:mi_semana/features/work/domain/entities/trabajo_dia.dart';
@@ -7,19 +8,15 @@ import 'package:mi_semana/features/work/domain/usecases/daily_work/actualizar_tr
 import 'package:mi_semana/features/work/domain/usecases/daily_work/eliminar_trabajo_dia.dart';
 import 'package:mi_semana/features/work/domain/usecases/daily_work/guardar_trabajo_dia.dart';
 import 'package:mi_semana/features/work/domain/usecases/daily_work/obtener_trabajo_dia_por_fecha.dart';
+import 'package:mi_semana/features/work/domain/usecases/verificar_registro_ayer.dart';
 
 /// ViewModel encargado de la gestión del registro diario de trabajos.
 ///
 /// Responsabilidades:
 /// - Cargar el trabajo de un día específico
-/// - Gestionar detalles (agregar, editar, eliminar)
+/// - Gestionar detalles (agregar, editar, eliminar, alternar pago)
 /// - Detectar cambios significativos
 /// - Guardar, actualizar y eliminar registros
-///
-/// Se apoya en:
-/// - [BaseVmStateManager] para estado global y mensajes
-/// - [ActionStateManager] para acciones puntuales (guardar / eliminar)
-/// - [ExceptionHandlerOfDb] para manejo centralizado de errores
 class DailyWorkRegistrationViewmodel extends BaseVmStateManager
     with ExceptionHandlerOfDb, ActionStateManager {
   // ===============================================================
@@ -30,12 +27,16 @@ class DailyWorkRegistrationViewmodel extends BaseVmStateManager
   final ActualizarTrabajoDia actualizarTrabajoDiaUseCase;
   final ObtenerTrabajoDiaPorFecha obtenerTrabajoDiaPorFechaUseCase;
   final EliminarTrabajoDia eliminarTrabajoDiaUseCase;
+  final VerificarRegistroAyer? verificarRegistroAyer;
+  final NotificationService? notificationService;
 
   DailyWorkRegistrationViewmodel({
     required this.guardarTrabajoDiaUseCase,
     required this.actualizarTrabajoDiaUseCase,
     required this.obtenerTrabajoDiaPorFechaUseCase,
     required this.eliminarTrabajoDiaUseCase,
+    this.verificarRegistroAyer,
+    this.notificationService,
   });
 
   // ===============================================================
@@ -71,11 +72,6 @@ class DailyWorkRegistrationViewmodel extends BaseVmStateManager
   // CARGA DE DATOS
   // ===============================================================
 
-  /// Carga el trabajo correspondiente a una fecha específica.
-  ///
-  /// - Activa el estado de carga
-  /// - Consulta el caso de uso
-  /// - Guarda una copia para detección de cambios
   Future<void> cargarTrabajoDelDia(DateTime fecha) async {
     final day = _soloDia(fecha);
     isLoading = true;
@@ -92,9 +88,6 @@ class DailyWorkRegistrationViewmodel extends BaseVmStateManager
     }
   }
 
-  /// Inicializa el estado del ViewModel para una fecha.
-  ///
-  /// Limpia cualquier estado previo y luego carga la información.
   Future<void> inicializarParaFecha(DateTime fecha) async {
     resetState();
     await cargarTrabajoDelDia(fecha);
@@ -104,7 +97,6 @@ class DailyWorkRegistrationViewmodel extends BaseVmStateManager
   // MANIPULACIÓN DE DETALLES
   // ===============================================================
 
-  /// Agrega un nuevo detalle al día actual.
   void agregarDetalle(TrabajoDiaDetalle detalle, DateTime fechaSeleccionada) {
     final nuevosDetalles = [...detalles, detalle];
 
@@ -115,7 +107,6 @@ class DailyWorkRegistrationViewmodel extends BaseVmStateManager
     safeNotify();
   }
 
-  /// Actualiza un detalle existente identificado por [trabajoId].
   void actualizarDetalle(int trabajoId, TrabajoDiaDetalle nuevo) {
     if (_trabajoDiaActual == null) return;
 
@@ -127,7 +118,59 @@ class DailyWorkRegistrationViewmodel extends BaseVmStateManager
     safeNotify();
   }
 
-  /// Elimina un detalle del día actual.
+  void alternarEstadoPago(int trabajoId) {
+    if (_trabajoDiaActual == null) return;
+
+    final nuevosDetalles = detalles.map((d) {
+      if (d.trabajoId == trabajoId) {
+        return d.copyWith(estaPagado: !d.estaPagado);
+      }
+      return d;
+    }).toList();
+
+    _trabajoDiaActual = _trabajoDiaActual!.copyWith(detalles: nuevosDetalles);
+    safeNotify();
+  }
+
+  /// Retorna el comentario general del día actual.
+  String? get comentarioDia => _trabajoDiaActual?.comentario;
+
+  /// Actualiza el comentario general del día (se normaliza vacío -> null).
+  void actualizarComentarioDia(String? comentario, DateTime fechaSeleccionada) {
+    final limpio = _normalizarComentario(comentario);
+    final actual =
+        _trabajoDiaActual ?? TrabajoDia(fecha: _soloDia(fechaSeleccionada));
+
+    _trabajoDiaActual = limpio == null
+        ? actual.copyWith(clearComentario: true)
+        : actual.copyWith(comentario: limpio);
+    safeNotify();
+  }
+
+  /// Actualiza el comentario de una labor individual del día.
+  void actualizarComentarioDetalle(int trabajoId, String? comentario) {
+    if (_trabajoDiaActual == null) return;
+    final limpio = _normalizarComentario(comentario);
+
+    final nuevosDetalles = detalles.map((d) {
+      if (d.trabajoId == trabajoId) {
+        return limpio == null
+            ? d.copyWith(clearComentario: true)
+            : d.copyWith(comentario: limpio);
+      }
+      return d;
+    }).toList();
+
+    _trabajoDiaActual = _trabajoDiaActual!.copyWith(detalles: nuevosDetalles);
+    safeNotify();
+  }
+
+  String? _normalizarComentario(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
   void eliminarDetalle(int trabajoId) {
     if (_trabajoDiaActual == null) return;
 
@@ -143,12 +186,6 @@ class DailyWorkRegistrationViewmodel extends BaseVmStateManager
   // GUARDAR / ACTUALIZAR
   // ===============================================================
 
-  /// Guarda o actualiza el registro diario.
-  ///
-  /// - Valida cambios
-  /// - Activa estado de guardado
-  /// - Ejecuta el caso de uso correspondiente
-  /// - Emite mensaje one-shot
   Future<bool> guardarTrabajoDia() async {
     final actual = _trabajoDiaActual;
     if (actual == null) return false;
@@ -173,6 +210,10 @@ class DailyWorkRegistrationViewmodel extends BaseVmStateManager
 
       emitMessage("Registro diario guardado correctamente", success: true);
 
+      verificarRegistroAyer?.sincronizarAlertasOlvido(
+        notificationService: notificationService ?? NotificationService(),
+      );
+
       safeNotify();
       return true;
     } catch (e) {
@@ -187,7 +228,6 @@ class DailyWorkRegistrationViewmodel extends BaseVmStateManager
   // ELIMINAR
   // ===============================================================
 
-  /// Elimina completamente el registro del día actual.
   Future<bool> eliminarTodosLosTrabajos() async {
     final id = _trabajoDiaActual?.id;
     if (id == null) return false;
@@ -206,6 +246,10 @@ class DailyWorkRegistrationViewmodel extends BaseVmStateManager
         success: true,
       );
 
+      verificarRegistroAyer?.sincronizarAlertasOlvido(
+        notificationService: notificationService ?? NotificationService(),
+      );
+
       safeNotify();
       return true;
     } catch (e) {
@@ -220,8 +264,6 @@ class DailyWorkRegistrationViewmodel extends BaseVmStateManager
   // DETECCIÓN DE CAMBIOS
   // ===============================================================
 
-  /// Determina si existen cambios relevantes entre el estado
-  /// original y el actual.
   bool _hayCambiosSignificativos() {
     final actual = _trabajoDiaActual;
     final original = _trabajoDiaOriginal;
@@ -231,6 +273,10 @@ class DailyWorkRegistrationViewmodel extends BaseVmStateManager
     }
 
     if (actual == null || original == null) return false;
+
+    if ((actual.comentario ?? '') != (original.comentario ?? '')) {
+      return true;
+    }
 
     if (actual.detalles.length != original.detalles.length) {
       return true;
@@ -242,7 +288,10 @@ class DailyWorkRegistrationViewmodel extends BaseVmStateManager
       final old = originalMap[d.trabajoId];
       if (old == null) return true;
 
-      if (old.cantidad != d.cantidad || old.pago != d.pago) {
+      if (old.cantidad != d.cantidad ||
+          old.pago != d.pago ||
+          old.estaPagado != d.estaPagado ||
+          (old.comentario ?? '') != (d.comentario ?? '')) {
         return true;
       }
     }
@@ -254,7 +303,6 @@ class DailyWorkRegistrationViewmodel extends BaseVmStateManager
   // RESET
   // ===============================================================
 
-  /// Restablece completamente el estado del ViewModel.
   @override
   void resetState() {
     super.resetState();
@@ -262,6 +310,5 @@ class DailyWorkRegistrationViewmodel extends BaseVmStateManager
     _trabajoDiaOriginal = null;
   }
 
-  /// Normaliza una fecha eliminando hora/minutos.
   DateTime _soloDia(DateTime d) => DateTime(d.year, d.month, d.day);
 }

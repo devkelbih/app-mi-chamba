@@ -1,5 +1,6 @@
 import 'package:mi_semana/core/database/database_helper.dart';
 import 'package:mi_semana/core/utils/date_day_mapper.dart';
+import 'package:mi_semana/features/work/data/models/negocio_model.dart';
 import 'package:mi_semana/features/work/data/models/semana_pagada_model.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -11,12 +12,67 @@ class TrabajoLocalDataSource {
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
 
   // ============================================================
+  // CATÁLOGO DE NEGOCIOS
+  // ============================================================
+
+  Future<List<NegocioModel>> getNegocios() async {
+    final db = await _dbHelper.database;
+    final maps = await db.query('negocios', orderBy: 'nombre');
+    return maps.map((m) => NegocioModel.fromMap(m)).toList();
+  }
+
+  Future<bool> existeNombreNegocio(String nombre, [int? id]) async {
+    final db = await _dbHelper.database;
+
+    final result = await db.query(
+      'negocios',
+      where: id == null ? 'nombre = ?' : 'nombre = ? AND id != ?',
+      whereArgs: id == null ? [nombre] : [nombre, id],
+    );
+
+    return result.isNotEmpty;
+  }
+
+  Future<int> insertarNegocio(NegocioModel negocio) async {
+    if (await existeNombreNegocio(negocio.nombre)) {
+      throw Exception('El nombre del negocio ya ha sido registrado.');
+    }
+
+    final db = await _dbHelper.database;
+    return db.insert('negocios', negocio.toMap());
+  }
+
+  Future<int> actualizarNegocio(NegocioModel negocio) async {
+    if (await existeNombreNegocio(negocio.nombre, negocio.id)) {
+      throw Exception('El nombre del negocio no está disponible.');
+    }
+
+    final db = await _dbHelper.database;
+    return db.update(
+      'negocios',
+      negocio.toMap(),
+      where: 'id = ?',
+      whereArgs: [negocio.id],
+    );
+  }
+
+  Future<int> eliminarNegocio(int id) async {
+    final db = await _dbHelper.database;
+    return db.delete('negocios', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ============================================================
   // CATÁLOGO DE TRABAJOS
   // ============================================================
 
   Future<List<TrabajoCatalogoModel>> getTrabajos() async {
     final db = await _dbHelper.database;
-    final maps = await db.query('trabajos', orderBy: 'nombre');
+    final maps = await db.rawQuery('''
+      SELECT t.*, n.nombre AS negocio_nombre, n.color AS negocio_color, n.icono AS negocio_icono
+      FROM trabajos t
+      LEFT JOIN negocios n ON n.id = t.negocio_id
+      ORDER BY t.nombre
+    ''');
     return maps.map((m) => TrabajoCatalogoModel.fromMap(m)).toList();
   }
 
@@ -67,9 +123,14 @@ class TrabajoLocalDataSource {
   Future<int> insertarTrabajoDia(TrabajoDiaModel dia) async {
     final db = await _dbHelper.database;
 
+    final diaPagado = dia.detalles.isNotEmpty
+        ? dia.detalles.every((d) => d.estaPagado)
+        : dia.estaPagado;
+
     final diaNormalizado = TrabajoDiaModel(
       fecha: DateDayMapper.toLocalDay(dia.fecha),
-      estaPagado: dia.estaPagado,
+      estaPagado: diaPagado,
+      comentario: dia.comentario,
       detalles: dia.detalles,
     );
 
@@ -84,6 +145,8 @@ class TrabajoLocalDataSource {
             trabajoId: detalle.trabajoId,
             cantidad: detalle.cantidad,
             pago: detalle.pago,
+            estaPagado: detalle.estaPagado,
+            comentario: detalle.comentario,
           ).toMap(),
         );
       }
@@ -95,10 +158,15 @@ class TrabajoLocalDataSource {
   Future<void> actualizarTrabajoDia(TrabajoDiaModel dia) async {
     final db = await _dbHelper.database;
 
+    final diaPagado = dia.detalles.isNotEmpty
+        ? dia.detalles.every((d) => d.estaPagado)
+        : dia.estaPagado;
+
     final diaNormalizado = TrabajoDiaModel(
       id: dia.id,
       fecha: DateDayMapper.toLocalDay(dia.fecha),
-      estaPagado: dia.estaPagado,
+      estaPagado: diaPagado,
+      comentario: dia.comentario,
       detalles: dia.detalles,
     );
 
@@ -124,6 +192,8 @@ class TrabajoLocalDataSource {
             trabajoId: detalle.trabajoId,
             cantidad: detalle.cantidad,
             pago: detalle.pago,
+            estaPagado: detalle.estaPagado,
+            comentario: detalle.comentario,
           ).toMap(),
         );
       }
@@ -203,7 +273,7 @@ class TrabajoLocalDataSource {
   }
 
   // ============================================================
-  // RANGOS
+  // RANGOS Y ACTUALIZACIONES DE PAGO
   // ============================================================
 
   Future<List<TrabajoDiaModel>> getTrabajosEntreFechas(
@@ -255,12 +325,120 @@ class TrabajoLocalDataSource {
     final inicioMs = DateDayMapper.toLocalDayMillis(inicio);
     final finMs = DateDayMapper.toLocalDayMillis(fin);
 
-    await db.update(
-      'trabajos_dia',
-      {'esta_pagado': estaPagado ? 1 : 0},
-      where: 'fecha BETWEEN ? AND ?',
-      whereArgs: [inicioMs, finMs],
-    );
+    await db.transaction((txn) async {
+      await txn.update(
+        'trabajos_dia',
+        {'esta_pagado': estaPagado ? 1 : 0},
+        where: 'fecha BETWEEN ? AND ?',
+        whereArgs: [inicioMs, finMs],
+      );
+
+      await txn.rawUpdate('''
+        UPDATE trabajos_dia_detalle
+        SET esta_pagado = ?
+        WHERE trabajo_dia_id IN (
+          SELECT id FROM trabajos_dia WHERE fecha BETWEEN ? AND ?
+        )
+      ''', [estaPagado ? 1 : 0, inicioMs, finMs]);
+    });
+  }
+
+  Future<void> actualizarEstadoPagoPorRangoYNegocio({
+    required DateTime inicio,
+    required DateTime fin,
+    required int? negocioId,
+    required bool estaPagado,
+  }) async {
+    final db = await _dbHelper.database;
+
+    final inicioMs = DateDayMapper.toLocalDayMillis(inicio);
+    final finMs = DateDayMapper.toLocalDayMillis(fin);
+
+    await db.transaction((txn) async {
+      if (negocioId != null) {
+        await txn.rawUpdate('''
+          UPDATE trabajos_dia_detalle
+          SET esta_pagado = ?
+          WHERE trabajo_dia_id IN (
+            SELECT id FROM trabajos_dia WHERE fecha BETWEEN ? AND ?
+          )
+          AND trabajo_id IN (
+            SELECT id FROM trabajos WHERE negocio_id = ?
+          )
+        ''', [estaPagado ? 1 : 0, inicioMs, finMs, negocioId]);
+      } else {
+        await txn.rawUpdate('''
+          UPDATE trabajos_dia_detalle
+          SET esta_pagado = ?
+          WHERE trabajo_dia_id IN (
+            SELECT id FROM trabajos_dia WHERE fecha BETWEEN ? AND ?
+          )
+          AND trabajo_id IN (
+            SELECT id FROM trabajos WHERE negocio_id IS NULL
+          )
+        ''', [estaPagado ? 1 : 0, inicioMs, finMs]);
+      }
+
+      // Sincronizar el estado esta_pagado de cada día padre en el rango
+      await txn.rawUpdate('''
+        UPDATE trabajos_dia
+        SET esta_pagado = (
+          CASE 
+            WHEN (
+              SELECT COUNT(*) FROM trabajos_dia_detalle 
+              WHERE trabajo_dia_id = trabajos_dia.id AND esta_pagado = 0
+            ) = 0 THEN 1 
+            ELSE 0 
+          END
+        )
+        WHERE fecha BETWEEN ? AND ?
+      ''', [inicioMs, finMs]);
+    });
+  }
+
+  Future<void> actualizarEstadoPagoDetalle(
+    int detalleId,
+    bool estaPagado,
+  ) async {
+    final db = await _dbHelper.database;
+
+    await db.transaction((txn) async {
+      await txn.update(
+        'trabajos_dia_detalle',
+        {'esta_pagado': estaPagado ? 1 : 0},
+        where: 'id = ?',
+        whereArgs: [detalleId],
+      );
+
+      final detalleMaps = await txn.query(
+        'trabajos_dia_detalle',
+        columns: ['trabajo_dia_id'],
+        where: 'id = ?',
+        whereArgs: [detalleId],
+        limit: 1,
+      );
+
+      if (detalleMaps.isNotEmpty) {
+        final diaId = detalleMaps.first['trabajo_dia_id'] as int;
+
+        final pendientes = await txn.query(
+          'trabajos_dia_detalle',
+          columns: ['id'],
+          where: 'trabajo_dia_id = ? AND esta_pagado = 0',
+          whereArgs: [diaId],
+          limit: 1,
+        );
+
+        final diaCompleto = pendientes.isEmpty;
+
+        await txn.update(
+          'trabajos_dia',
+          {'esta_pagado': diaCompleto ? 1 : 0},
+          where: 'id = ?',
+          whereArgs: [diaId],
+        );
+      }
+    });
   }
 
   // ============================================================

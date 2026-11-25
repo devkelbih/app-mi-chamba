@@ -4,6 +4,8 @@ class TrabajoDiaDetalleModel {
   final int trabajoId;
   final int cantidad;
   final double pago;
+  final bool estaPagado;
+  final String? comentario;
 
   const TrabajoDiaDetalleModel({
     this.id,
@@ -11,6 +13,8 @@ class TrabajoDiaDetalleModel {
     required this.trabajoId,
     required this.cantidad,
     required this.pago,
+    this.estaPagado = false,
+    this.comentario,
   });
 
   factory TrabajoDiaDetalleModel.fromMap(Map<String, dynamic> map) {
@@ -20,6 +24,8 @@ class TrabajoDiaDetalleModel {
       trabajoId: map['trabajo_id'] as int,
       cantidad: map['cantidad'] as int,
       pago: (map['pago'] as num).toDouble(),
+      estaPagado: (map['esta_pagado'] as int? ?? 0) == 1,
+      comentario: map['comentario'] as String?,
     );
   }
 
@@ -30,6 +36,8 @@ class TrabajoDiaDetalleModel {
       'trabajo_id': trabajoId,
       'cantidad': cantidad,
       'pago': pago,
+      'esta_pagado': estaPagado ? 1 : 0,
+      'comentario': comentario,
     };
   }
 }

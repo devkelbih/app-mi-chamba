@@ -74,8 +74,7 @@ class _DailyWorkRegistrationScreenState
     final result = await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) =>
-            const CatalogFormWorkScreen(), // Sin trabajo = modo creación
+        builder: (context) => const CatalogFormWorkScreen(),
       ),
     );
 
@@ -104,9 +103,63 @@ class _DailyWorkRegistrationScreenState
           trabajoId: trabajo.id!,
           cantidad: 1,
           pago: trabajo.pagoPredeterminado,
+          estaPagado: false,
         ),
         widget.selectedDay,
       );
+    }
+  }
+
+  Future<void> _mostrarDialogoComentario({
+    required String titulo,
+    String? comentarioInicial,
+    required void Function(String?) onGuardar,
+  }) async {
+    final controller = TextEditingController(text: comentarioInicial ?? '');
+
+    final result = await showDialog<String?>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(titulo),
+          content: TextField(
+            controller: controller,
+            maxLines: 4,
+            minLines: 2,
+            maxLength: 250,
+            autofocus: true,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              hintText: 'Ej. Me pagaron pasajes, salí temprano...',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          actions: [
+            if (comentarioInicial != null && comentarioInicial.isNotEmpty)
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, ''),
+                child: const Text(
+                  'Quitar nota',
+                  style: TextStyle(color: Colors.red),
+                ),
+              ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, null),
+              child: const Text('Cancelar'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, controller.text),
+              child: const Text('Guardar'),
+            ),
+          ],
+        );
+      },
+    );
+
+    controller.dispose();
+
+    if (result != null && mounted) {
+      onGuardar(result);
     }
   }
 
@@ -137,10 +190,10 @@ class _DailyWorkRegistrationScreenState
 
                 if (!dialogContext.mounted) return;
 
-                Navigator.pop(dialogContext); // cerrar dialog
+                Navigator.pop(dialogContext);
 
                 if (eliminado && mounted) {
-                  Navigator.pop(context, true); // cerrar screen
+                  Navigator.pop(context, true);
                 }
               },
             );
@@ -155,15 +208,13 @@ class _DailyWorkRegistrationScreenState
     final dailyVM = context.watch<DailyWorkRegistrationViewmodel>();
     final detalles = dailyVM.detalles;
 
-    final total = detalles.fold(0.0, (t, d) => t + (d.cantidad * d.pago));
     final existeRegistroDia = dailyVM.trabajoDiaActual?.id != null;
     final hayCambiosPuedeGuardar = dailyVM.puedeGuardar;
-    //loading
+
     if (dailyVM.isLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    /// loading crítico (guardar / eliminar)
     final isBlocking = dailyVM.isSaving || dailyVM.isDeleting;
     return BlockingLoadingOverlay(
       isBlocking: isBlocking,
@@ -183,14 +234,83 @@ class _DailyWorkRegistrationScreenState
         ),
         body: Column(
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 20, 16, 16),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Trabajos que realizaste hoy',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Trabajos que realizaste hoy',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 10),
+                  InkWell(
+                    onTap: () => _mostrarDialogoComentario(
+                      titulo: 'Nota general del día',
+                      comentarioInicial: dailyVM.comentarioDia,
+                      onGuardar: (texto) => dailyVM.actualizarComentarioDia(
+                        texto,
+                        widget.selectedDay,
+                      ),
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: dailyVM.comentarioDia != null
+                            ? Colors.amber.withAlpha(30)
+                            : Colors.grey.withAlpha(30),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: dailyVM.comentarioDia != null
+                              ? Colors.amber.withAlpha(120)
+                              : Colors.grey.withAlpha(80),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            dailyVM.comentarioDia != null
+                                ? Icons.sticky_note_2_outlined
+                                : Icons.note_add_outlined,
+                            size: 18,
+                            color: dailyVM.comentarioDia != null
+                                ? Colors.amber[700]
+                                : Colors.grey,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              dailyVM.comentarioDia ??
+                                  'Agregar comentario general del día (opcional)',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontStyle: dailyVM.comentarioDia != null
+                                    ? FontStyle.normal
+                                    : FontStyle.italic,
+                                color: dailyVM.comentarioDia != null
+                                    ? null
+                                    : Colors.grey,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(
+                            Icons.edit_outlined,
+                            size: 15,
+                            color: Colors.grey[500],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             Expanded(
@@ -211,11 +331,11 @@ class _DailyWorkRegistrationScreenState
                       itemBuilder: (_, i) => _buildTrabajoItem(detalles[i]),
                     ),
             ),
-            _buildResumen(total, hayCambiosPuedeGuardar),
+            _buildResumen(detalles, hayCambiosPuedeGuardar),
           ],
         ),
         floatingActionButton: Padding(
-          padding: const EdgeInsets.only(bottom: 120),
+          padding: const EdgeInsets.only(bottom: 140),
           child: FloatingActionButton.extended(
             onPressed: _mostrarModalAgregarTrabajo,
             icon: const Icon(Icons.add),
@@ -277,8 +397,152 @@ class _DailyWorkRegistrationScreenState
                 const SizedBox(height: 4),
                 Text(
                   'x${detalle.cantidad} - S/. ${detalle.pago.toStringAsFixed(2)}',
-                  style: const TextStyle(color: Colors.grey, fontSize: 14),
+                  style: const TextStyle(color: Colors.grey, fontSize: 13),
                 ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    // Botón interactivo para alternar estado de pago (Cobrado vs Por cobrar)
+                    InkWell(
+                      onTap: () {
+                        context
+                            .read<DailyWorkRegistrationViewmodel>()
+                            .alternarEstadoPago(detalle.trabajoId);
+                      },
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: detalle.estaPagado
+                              ? Colors.green.withAlpha(40)
+                              : Colors.orange.withAlpha(40),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color:
+                                detalle.estaPagado ? Colors.green : Colors.orange,
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              detalle.estaPagado
+                                  ? Icons.check_circle_outline
+                                  : Icons.schedule,
+                              size: 13,
+                              color: detalle.estaPagado
+                                  ? Colors.green
+                                  : Colors.orange,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              detalle.estaPagado
+                                  ? 'Cobrado en mano'
+                                  : 'Por cobrar',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: detalle.estaPagado
+                                    ? Colors.green
+                                    : Colors.orange,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    // Botón para agregar/editar nota independiente del trabajo
+                    InkWell(
+                      onTap: () => _mostrarDialogoComentario(
+                        titulo: 'Nota: ${trabajo.nombre}',
+                        comentarioInicial: detalle.comentario,
+                        onGuardar: (texto) {
+                          context
+                              .read<DailyWorkRegistrationViewmodel>()
+                              .actualizarComentarioDetalle(
+                                detalle.trabajoId,
+                                texto,
+                              );
+                        },
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: detalle.comentario != null
+                              ? Colors.blue.withAlpha(30)
+                              : Colors.grey.withAlpha(25),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: detalle.comentario != null
+                                ? Colors.blue.withAlpha(120)
+                                : Colors.grey.withAlpha(90),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.comment_outlined,
+                              size: 12,
+                              color: detalle.comentario != null
+                                  ? Colors.blue
+                                  : Colors.grey,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              detalle.comentario != null
+                                  ? 'Editar nota'
+                                  : 'Nota',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: detalle.comentario != null
+                                    ? Colors.blue
+                                    : Colors.grey,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (detalle.comentario != null) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.notes,
+                        size: 13,
+                        color: Colors.grey[500],
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          detalle.comentario!,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontStyle: FontStyle.italic,
+                            color: Colors.grey[400],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -303,7 +567,13 @@ class _DailyWorkRegistrationScreenState
     );
   }
 
-  Widget _buildResumen(double total, bool enabled) {
+  Widget _buildResumen(List<TrabajoDiaDetalle> detalles, bool enabled) {
+    final total = detalles.fold(0.0, (t, d) => t + (d.cantidad * d.pago));
+    final cobrado = detalles
+        .where((d) => d.estaPagado)
+        .fold(0.0, (t, d) => t + (d.cantidad * d.pago));
+    final pendiente = total - cobrado;
+
     return SafeArea(
       child: Container(
         decoration: BoxDecoration(
@@ -317,8 +587,8 @@ class _DailyWorkRegistrationScreenState
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text(
-                  'Monto a cobrar hoy:',
-                  style: TextStyle(fontSize: 18),
+                  'Total de la jornada:',
+                  style: TextStyle(fontSize: 16),
                 ),
                 Text(
                   'S/. ${total.toStringAsFixed(2)}',
@@ -329,6 +599,44 @@ class _DailyWorkRegistrationScreenState
                 ),
               ],
             ),
+            if (cobrado > 0 && pendiente > 0) ...[
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Cobrado en mano:',
+                    style: TextStyle(fontSize: 13, color: Colors.green),
+                  ),
+                  Text(
+                    'S/. ${cobrado.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.green,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Saldo por cobrar:',
+                    style: TextStyle(fontSize: 13, color: Colors.orange),
+                  ),
+                  Text(
+                    'S/. ${pendiente.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.orange,
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,

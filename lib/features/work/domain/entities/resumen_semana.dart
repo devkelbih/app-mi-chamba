@@ -7,6 +7,8 @@ class ResumenSemana {
   final bool estaPagada; // true = pagada, false = pendiente
   final String resumenActividades; // ej: [4C + 1D + 1A + 4R]
   final double total; // suma de pagos de la semana
+  final double totalCobrado; // suma de lo cobrado al momento / pagado
+  final double totalPendiente; // saldo que falta cobrar
   final List<TrabajoDia> dias; // para poder mostrar detalle
 
   ResumenSemana({
@@ -16,6 +18,8 @@ class ResumenSemana {
     required this.estaPagada,
     required this.resumenActividades,
     required this.total,
+    this.totalCobrado = 0.0,
+    this.totalPendiente = 0.0,
     required this.dias,
   });
 }

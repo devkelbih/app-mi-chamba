@@ -8,12 +8,15 @@ extension TrabajoDiaModelMapper on TrabajoDiaModel {
       id: id,
       fecha: fecha,
       estaPagado: estaPagado,
+      comentario: comentario,
       detalles: detalles.map((d) {
         return TrabajoDiaDetalle(
           id: d.id,
           trabajoId: d.trabajoId,
           cantidad: d.cantidad,
           pago: d.pago,
+          estaPagado: d.estaPagado,
+          comentario: d.comentario,
         );
       }).toList(),
     );
