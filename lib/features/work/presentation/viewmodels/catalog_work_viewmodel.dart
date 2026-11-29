@@ -193,8 +193,9 @@ class CatalogWorkViewmodel extends BaseVmStateManager
     setSaving(true);
     await Future.delayed(const Duration(milliseconds: 250));
     try {
-      final creado = await agregarTrabajoUseCase(trabajo);
-      _trabajos.add(creado);
+      await agregarTrabajoUseCase(trabajo);
+      // Recargar desde BD para obtener negocioNombre/color/icono del JOIN y orden actualizado
+      _trabajos = await obtenerTrabajosUseCase();
 
       emitMessage("Trabajo guardado correctamente", success: true);
       safeNotify();
@@ -212,7 +213,7 @@ class CatalogWorkViewmodel extends BaseVmStateManager
   /// ### Flujo
   /// - Activa el estado de guardado.
   /// - Ejecuta el caso de uso de actualización.
-  /// - Sincroniza el estado local si el trabajo existe.
+  /// - Sincroniza el estado local desde la BD (incluyendo negocio asociado).
   /// - Emite un mensaje indicando el resultado.
   Future<bool> actualizarTrabajo(Trabajo trabajo) async {
     setSaving(true);
@@ -220,12 +221,9 @@ class CatalogWorkViewmodel extends BaseVmStateManager
     try {
       await Future.delayed(const Duration(milliseconds: 10));
 
-      final actualizado = await actualizarTrabajoUseCase(trabajo);
-      final index = _trabajos.indexWhere((t) => t.id == actualizado.id);
-
-      if (index != -1) {
-        _trabajos[index] = actualizado;
-      }
+      await actualizarTrabajoUseCase(trabajo);
+      // Recargar desde BD para reflejar negocioNombre/color/icono del LEFT JOIN
+      _trabajos = await obtenerTrabajosUseCase();
 
       emitMessage("Trabajo actualizado correctamente", success: true);
       safeNotify();

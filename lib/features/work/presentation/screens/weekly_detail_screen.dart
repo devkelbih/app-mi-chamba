@@ -30,6 +30,8 @@ class WeeklyDetailScreen extends StatefulWidget {
 }
 
 class _WeeklyDetailScreenState extends State<WeeklyDetailScreen> {
+  bool _huboCambiosPago = false;
+
   @override
   void initState() {
     super.initState();
@@ -123,9 +125,15 @@ class _WeeklyDetailScreenState extends State<WeeklyDetailScreen> {
     final semana = vm.semana!;
 
     final isBlocking = vm.isSaving;
-    return BlockingLoadingOverlay(
-      isBlocking: isBlocking,
-      child: Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || isBlocking) return;
+        Navigator.of(context).pop(_huboCambiosPago);
+      },
+      child: BlockingLoadingOverlay(
+        isBlocking: isBlocking,
+        child: Scaffold(
         backgroundColor: Theme.of(context).brightness == Brightness.light
             ? Theme.of(context).colorScheme.primary
             : Theme.of(context).scaffoldBackgroundColor,
@@ -167,10 +175,13 @@ class _WeeklyDetailScreenState extends State<WeeklyDetailScreen> {
                           onCambiarPago: () async {
                             final negVm =
                                 context.read<WeeklyDetailViewmodel>();
-                            await negVm.cambiarEstadoPagoNegocio(
+                            final ok = await negVm.cambiarEstadoPagoNegocio(
                               negocioId: neg.negocioId,
                               nuevoEstado: !neg.estaPagado,
                             );
+                            if (ok && mounted) {
+                              _huboCambiosPago = true;
+                            }
                           },
                         ),
                       ),
@@ -202,7 +213,8 @@ class _WeeklyDetailScreenState extends State<WeeklyDetailScreen> {
           ],
         ),
       ),
-    );
+    ),
+  );
   }
 
   // =========================================================================
@@ -375,89 +387,53 @@ class _WeeklyDetailScreenState extends State<WeeklyDetailScreen> {
           const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
-            // Con múltiples negocios usamos OutlinedButton para que las
-            // cards de negocio sean el CTA principal y este sea secundario.
-            child: multiNegocios
-                ? OutlinedButton.icon(
-                    onPressed: () async {
-                      final vm = context.read<WeeklyDetailViewmodel>();
-                      final navigator = Navigator.of(context);
-                      final bool nuevoEstado = !isPaid;
+            child: ElevatedButton.icon(
+              onPressed: () async {
+                final vm = context.read<WeeklyDetailViewmodel>();
+                final bool nuevoEstado = !isPaid;
 
-                      final confirmacion = await showDialog<bool>(
-                        context: context,
-                        barrierDismissible: false,
-                        builder: (_) => WeeklyPaymentConfirmationDialog(
-                          weekNumber: semana.weekNumber,
-                          total: semana.totalPendiente > 0
-                              ? semana.totalPendiente
-                              : semana.total,
-                          nuevoEstado: nuevoEstado,
-                          formatearMoneda: _formatearMoneda,
-                        ),
-                      );
-
-                      if (!mounted || confirmacion != true) return;
-
-                      final ok = await vm.cambiarEstadoPagoSemana(nuevoEstado);
-                      if (!mounted || !ok) return;
-
-                      navigator.pop(true);
-                    },
-                    icon: Icon(
-                      isPaid
-                          ? Icons.remove_circle_outline
-                          : Icons.check_circle_outline,
-                    ),
-                    label: Text(
-                      isPaid
-                          ? 'DESMARCAR SEMANA COMPLETA'
-                          : 'MARCAR TODA LA SEMANA COMO PAGADA',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  )
-                : ElevatedButton.icon(
-                    onPressed: () async {
-                      final vm = context.read<WeeklyDetailViewmodel>();
-                      final navigator = Navigator.of(context);
-                      final bool nuevoEstado = !isPaid;
-
-                      final confirmacion = await showDialog<bool>(
-                        context: context,
-                        barrierDismissible: false,
-                        builder: (_) => WeeklyPaymentConfirmationDialog(
-                          weekNumber: semana.weekNumber,
-                          total: semana.totalPendiente > 0
-                              ? semana.totalPendiente
-                              : semana.total,
-                          nuevoEstado: nuevoEstado,
-                          formatearMoneda: _formatearMoneda,
-                        ),
-                      );
-
-                      if (!mounted || confirmacion != true) return;
-
-                      final ok = await vm.cambiarEstadoPagoSemana(nuevoEstado);
-                      if (!mounted || !ok) return;
-
-                      navigator.pop(true);
-                    },
-                    icon: const Icon(
-                      Icons.check_circle_outline,
-                      color: Colors.white,
-                    ),
-                    label: Text(
-                      isPaid
-                          ? 'MARCAR COMO PENDIENTE'
-                          : (semana.totalCobrado > 0
-                              ? 'LIQUIDAR SALDO PENDIENTE'
-                              : 'MARCAR COMO PAGADA'),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                final confirmacion = await showDialog<bool>(
+                  context: context,
+                  barrierDismissible: false,
+                  builder: (_) => WeeklyPaymentConfirmationDialog(
+                    weekNumber: semana.weekNumber,
+                    total: semana.totalPendiente > 0
+                        ? semana.totalPendiente
+                        : semana.total,
+                    nuevoEstado: nuevoEstado,
+                    formatearMoneda: _formatearMoneda,
                   ),
+                );
+
+                if (!mounted || confirmacion != true) return;
+
+                final ok = await vm.cambiarEstadoPagoSemana(nuevoEstado);
+                if (!mounted || !ok) return;
+
+                _huboCambiosPago = true;
+              },
+              icon: Icon(
+                isPaid
+                    ? Icons.remove_circle_outline
+                    : Icons.check_circle_outline,
+                color: Colors.white,
+              ),
+              label: Text(
+                multiNegocios
+                    ? (isPaid
+                        ? 'DESMARCAR SEMANA COMPLETA'
+                        : 'MARCAR TODA LA SEMANA COMO PAGADA')
+                    : (isPaid
+                        ? 'MARCAR COMO PENDIENTE'
+                        : (semana.totalCobrado > 0
+                            ? 'LIQUIDAR SALDO PENDIENTE'
+                            : 'MARCAR COMO PAGADA')),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
           ),
         ],
       ),
@@ -482,23 +458,18 @@ class _NegocioCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorNegocio = WorkConstants.coloresMap[negocio.colorId]?['color'] as Color? ?? Colors.blueGrey;
-    final icono = WorkConstants.iconosMap[negocio.iconoId]?['icono'] as IconData? ?? Icons.business;
+    final colorNegocio =
+        WorkConstants.coloresMap[negocio.colorId]?['color'] as Color? ??
+            Theme.of(context).primaryColor;
+    final icono =
+        WorkConstants.iconosMap[negocio.iconoId]?['icono'] as IconData? ??
+            Icons.business;
     final estaPagado = negocio.estaPagado;
     final pendiente = negocio.totalPendiente;
-    final statusColor = estaPagado ? Colors.green : Colors.orange;
+    final statusColor = CalendarUiConstants.colorPorEstado(estaPagado);
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: estaPagado
-              ? Colors.green.withAlpha(80)
-              : Colors.transparent,
-          width: 1.5,
-        ),
-      ),
+      margin: const EdgeInsets.only(bottom: 16),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -508,42 +479,42 @@ class _NegocioCard extends StatelessWidget {
             Row(
               children: [
                 Container(
-                  width: 36,
-                  height: 36,
+                  width: 30,
+                  height: 30,
                   decoration: BoxDecoration(
                     color: colorNegocio,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(icono, size: 18, color: Colors.white),
+                  child: Icon(icono, size: 16, color: Colors.white),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     negocio.nombre,
                     style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
+                    horizontal: 10,
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
                     color: statusColor.withAlpha(40),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: statusColor),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        estaPagado
-                            ? Icons.check_circle
-                            : Icons.schedule,
-                        size: 12,
+                        estaPagado ? Icons.check_circle : Icons.pending,
+                        size: 14,
                         color: statusColor,
                       ),
                       const SizedBox(width: 4),
@@ -567,63 +538,50 @@ class _NegocioCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 _buildMontoItem(
+                  context,
                   'Total',
                   formatearMoneda(negocio.total),
-                  Colors.grey,
                 ),
                 if (negocio.totalCobrado > 0)
                   _buildMontoItem(
+                    context,
                     'Cobrado',
                     formatearMoneda(negocio.totalCobrado),
-                    Colors.green,
+                    color: CalendarUiConstants.paidColor,
                   ),
                 _buildMontoItem(
+                  context,
                   'Por cobrar',
                   formatearMoneda(pendiente),
-                  pendiente == 0 ? Colors.green : Colors.orange,
+                  color: statusColor,
                   large: true,
                 ),
               ],
             ),
             const SizedBox(height: 14),
 
-            // — Botón acción —
+            // — Botón acción (respeta ElevatedButtonTheme de la app) —
             SizedBox(
               width: double.infinity,
-              child: estaPagado
-                  ? OutlinedButton.icon(
-                      onPressed: onCambiarPago,
-                      icon: const Icon(Icons.undo, size: 16),
-                      label: const Text('Marcar como pendiente'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.orange,
-                        side: const BorderSide(color: Colors.orange),
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                      ),
-                    )
-                  : ElevatedButton.icon(
-                      onPressed: onCambiarPago,
-                      icon: const Icon(
-                        Icons.payments_outlined,
-                        size: 16,
-                        color: Colors.white,
-                      ),
-                      label: Text(
-                        pendiente > 0
-                            ? 'COBRAR ${formatearMoneda(pendiente)}'
-                            : 'MARCAR COMO COBRADO',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: colorNegocio,
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                      ),
-                    ),
+              child: ElevatedButton.icon(
+                onPressed: onCambiarPago,
+                icon: Icon(
+                  estaPagado ? Icons.undo : Icons.payments_outlined,
+                  size: 18,
+                  color: Colors.white,
+                ),
+                label: Text(
+                  estaPagado
+                      ? 'MARCAR COMO PENDIENTE'
+                      : (pendiente > 0
+                          ? 'COBRAR ${formatearMoneda(pendiente)}'
+                          : 'MARCAR COMO COBRADO'),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -632,9 +590,10 @@ class _NegocioCard extends StatelessWidget {
   }
 
   Widget _buildMontoItem(
+    BuildContext context,
     String label,
-    String valor,
-    Color color, {
+    String valor, {
+    Color? color,
     bool large = false,
   }) {
     return Column(
@@ -643,7 +602,7 @@ class _NegocioCard extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            fontSize: 10,
+            fontSize: 11,
             color: Colors.grey.shade500,
             fontWeight: FontWeight.w500,
           ),
@@ -652,8 +611,8 @@ class _NegocioCard extends StatelessWidget {
         Text(
           valor,
           style: TextStyle(
-            fontSize: large ? 18 : 14,
-            fontWeight: large ? FontWeight.w800 : FontWeight.w600,
+            fontSize: large ? 17 : 14,
+            fontWeight: large ? FontWeight.bold : FontWeight.w600,
             color: color,
           ),
         ),
@@ -696,9 +655,11 @@ class _DiaDetailCard extends StatelessWidget {
               margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
-                color: Colors.amber.withAlpha(25),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.amber.withAlpha(90)),
+                color: Theme.of(context).primaryColor.withAlpha(20),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: Theme.of(context).primaryColor.withAlpha(70),
+                ),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -706,7 +667,7 @@ class _DiaDetailCard extends StatelessWidget {
                   Icon(
                     Icons.sticky_note_2_outlined,
                     size: 14,
-                    color: Colors.amber[700],
+                    color: Theme.of(context).primaryColor,
                   ),
                   const SizedBox(width: 6),
                   Expanded(

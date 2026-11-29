@@ -115,48 +115,13 @@ class _DailyWorkRegistrationScreenState
     String? comentarioInicial,
     required void Function(String?) onGuardar,
   }) async {
-    final controller = TextEditingController(text: comentarioInicial ?? '');
-
     final result = await showDialog<String?>(
       context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: Text(titulo),
-          content: TextField(
-            controller: controller,
-            maxLines: 4,
-            minLines: 2,
-            maxLength: 250,
-            autofocus: true,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              hintText: 'Ej. Me pagaron pasajes, salí temprano...',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          actions: [
-            if (comentarioInicial != null && comentarioInicial.isNotEmpty)
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, ''),
-                child: const Text(
-                  'Quitar nota',
-                  style: TextStyle(color: Colors.red),
-                ),
-              ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, null),
-              child: const Text('Cancelar'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(dialogContext, controller.text),
-              child: const Text('Guardar'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _ComentarioDialog(
+        titulo: titulo,
+        comentarioInicial: comentarioInicial,
+      ),
     );
-
-    controller.dispose();
 
     if (result != null && mounted) {
       onGuardar(result);
@@ -262,13 +227,13 @@ class _DailyWorkRegistrationScreenState
                       ),
                       decoration: BoxDecoration(
                         color: dailyVM.comentarioDia != null
-                            ? Colors.amber.withAlpha(30)
-                            : Colors.grey.withAlpha(30),
-                        borderRadius: BorderRadius.circular(12),
+                            ? Theme.of(context).primaryColor.withAlpha(25)
+                            : Colors.grey.withAlpha(40),
+                        borderRadius: BorderRadius.circular(16),
                         border: Border.all(
                           color: dailyVM.comentarioDia != null
-                              ? Colors.amber.withAlpha(120)
-                              : Colors.grey.withAlpha(80),
+                              ? Theme.of(context).primaryColor.withAlpha(90)
+                              : Colors.grey.withAlpha(70),
                         ),
                       ),
                       child: Row(
@@ -279,7 +244,7 @@ class _DailyWorkRegistrationScreenState
                                 : Icons.note_add_outlined,
                             size: 18,
                             color: dailyVM.comentarioDia != null
-                                ? Colors.amber[700]
+                                ? Theme.of(context).primaryColor
                                 : Colors.grey,
                           ),
                           const SizedBox(width: 8),
@@ -651,6 +616,75 @@ class _DailyWorkRegistrationScreenState
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ComentarioDialog extends StatefulWidget {
+  final String titulo;
+  final String? comentarioInicial;
+
+  const _ComentarioDialog({
+    required this.titulo,
+    this.comentarioInicial,
+  });
+
+  @override
+  State<_ComentarioDialog> createState() => _ComentarioDialogState();
+}
+
+class _ComentarioDialogState extends State<_ComentarioDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.comentarioInicial ?? '');
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tieneInicial =
+        widget.comentarioInicial != null && widget.comentarioInicial!.isNotEmpty;
+
+    return AlertDialog(
+      title: Text(widget.titulo),
+      content: TextField(
+        controller: _controller,
+        maxLines: 4,
+        minLines: 2,
+        maxLength: 250,
+        autofocus: true,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(
+          hintText: 'Ej. Me pagaron pasajes, salí temprano...',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      actions: [
+        if (tieneInicial)
+          TextButton(
+            onPressed: () => Navigator.pop(context, ''),
+            child: const Text(
+              'Quitar nota',
+              style: TextStyle(color: Colors.red),
+            ),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, null),
+          child: const Text('Cancelar'),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.pop(context, _controller.text),
+          child: const Text('Guardar'),
+        ),
+      ],
     );
   }
 }

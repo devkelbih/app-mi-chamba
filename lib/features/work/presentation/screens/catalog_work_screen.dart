@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:mi_semana/core/state/flag_listenable.dart';
 import 'package:mi_semana/core/ui/toast/app_toast.dart';
 import 'package:mi_semana/core/ui/widgets/confirm_delete_dialog.dart';
-import 'package:mi_semana/features/work/domain/entities/negocio.dart';
 import 'package:mi_semana/features/work/domain/entities/trabajo_catalogo.dart';
 import 'package:mi_semana/features/work/domain/entities/constants/work_constants.dart';
+import 'package:mi_semana/features/work/presentation/screens/catalog_business_screen.dart';
 import 'package:mi_semana/features/work/presentation/viewmodels/catalog_work_viewmodel.dart';
 import 'package:provider/provider.dart';
 import 'catalog_form_work_screen.dart';
@@ -63,7 +63,7 @@ class _CatalogWorkScreenState extends State<CatalogWorkScreen> {
           IconButton(
             icon: const Icon(Icons.business_outlined),
             tooltip: 'Mis Negocios',
-            onPressed: () => _mostrarModalGestionNegocios(context),
+            onPressed: () => _navigateToBusinesses(context),
           ),
         ],
       ),
@@ -77,38 +77,68 @@ class _CatalogWorkScreenState extends State<CatalogWorkScreen> {
   }
 
   Widget _buildContent(CatalogWorkViewmodel viewModel) {
-    if (viewModel.trabajos.isEmpty) {
-      return const Center(child: Text('No hay trabajos registrados.'));
-    }
-
     return SafeArea(
-      child: ListView.builder(
+      child: ListView(
         padding: EdgeInsets.fromLTRB(
           12,
           12,
           12,
           80 + MediaQuery.of(context).viewPadding.bottom,
         ),
-        itemCount: viewModel.trabajos.length,
-        itemBuilder: (_, index) {
-          final trabajo = viewModel.trabajos[index];
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Theme.of(context).primaryColor.withAlpha(20),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: Theme.of(context).primaryColor.withAlpha(70),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.info_outline,
+                  size: 20,
+                  color: Theme.of(context).primaryColor,
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Registra aquí tus labores o actividades (ej. Cargar, Turno mañana, Reparto) con su pago base. Opcionalmente puedes asignarles un negocio desde el ícono de arriba.',
+                    style: TextStyle(fontSize: 12.5, height: 1.35),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (viewModel.trabajos.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 48),
+              child: Center(child: Text('No hay trabajos registrados.')),
+            )
+          else
+            ...viewModel.trabajos.map((trabajo) {
+              final color =
+                  WorkConstants.coloresMap[trabajo.color]?['color'] as Color? ??
+                  Colors.grey;
 
-          final color =
-              WorkConstants.coloresMap[trabajo.color]?['color'] as Color? ??
-              Colors.grey;
+              final icon =
+                  WorkConstants.iconosMap[trabajo.icono]?['icono'] as IconData? ??
+                  Icons.work;
 
-          final icon =
-              WorkConstants.iconosMap[trabajo.icono]?['icono'] as IconData? ??
-              Icons.work;
-
-          return _WorkItemCard(
-            trabajo: trabajo,
-            color: color,
-            icon: icon,
-            onEdit: () => _navigateToForm(context, trabajo: trabajo),
-            onDelete: () => _confirmarEliminar(trabajo.id!, trabajo.nombre),
-          );
-        },
+              return _WorkItemCard(
+                trabajo: trabajo,
+                color: color,
+                icon: icon,
+                onEdit: () => _navigateToForm(context, trabajo: trabajo),
+                onDelete: () =>
+                    _confirmarEliminar(trabajo.id!, trabajo.nombre),
+              );
+            }),
+        ],
       ),
     );
   }
@@ -153,218 +183,16 @@ class _CatalogWorkScreenState extends State<CatalogWorkScreen> {
     );
   }
 
-  void _mostrarModalGestionNegocios(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (bottomSheetCtx) {
-        return Consumer<CatalogWorkViewmodel>(
-          builder: (_, vm, _) {
-            final negocios = vm.negocios;
+  void _navigateToBusinesses(BuildContext context) {
+    final viewModel = context.read<CatalogWorkViewmodel>();
 
-            return SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: Colors.grey[400],
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Mis Negocios / Lugares',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.add_circle, color: Colors.blue),
-                          tooltip: 'Crear negocio',
-                          onPressed: () =>
-                              _mostrarDialogoCrearOEditarNegocio(context),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    if (negocios.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 24),
-                        child: Column(
-                          children: [
-                            Icon(
-                              Icons.business_outlined,
-                              size: 48,
-                              color: Colors.grey[400],
-                            ),
-                            const SizedBox(height: 12),
-                            const Text(
-                              'Aún no has registrado ningún negocio.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: Colors.grey),
-                            ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'Puedes crear negocios como "Panadería", "Taller" o "Cachuelos" para separar tus cobros semanales.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 12, color: Colors.grey),
-                            ),
-                          ],
-                        ),
-                      )
-                    else
-                      Flexible(
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          itemCount: negocios.length,
-                          separatorBuilder: (_, _) => const Divider(height: 1),
-                          itemBuilder: (_, i) {
-                            final neg = negocios[i];
-                            return ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const CircleAvatar(
-                                child: Icon(Icons.business),
-                              ),
-                              title: Text(
-                                neg.nombre,
-                                style: const TextStyle(fontWeight: FontWeight.w600),
-                              ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    icon: const Icon(Icons.edit, size: 20),
-                                    onPressed: () =>
-                                        _mostrarDialogoCrearOEditarNegocio(
-                                      context,
-                                      neg,
-                                    ),
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(Icons.delete_outline,
-                                        size: 20, color: Colors.redAccent),
-                                    onPressed: () async {
-                                      final confirm = await showDialog<bool>(
-                                        context: context,
-                                        builder: (dCtx) => AlertDialog(
-                                          title: const Text('Eliminar negocio'),
-                                          content: Text(
-                                            '¿Deseas eliminar "${neg.nombre}"? Los trabajos asignados pasarán a quedar sin negocio.',
-                                          ),
-                                          actions: [
-                                            TextButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(dCtx, false),
-                                              child: const Text('Cancelar'),
-                                            ),
-                                            ElevatedButton(
-                                              style: ElevatedButton.styleFrom(
-                                                backgroundColor: Colors.red,
-                                              ),
-                                              onPressed: () =>
-                                                  Navigator.pop(dCtx, true),
-                                              child: const Text('Eliminar'),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                      if (confirm == true) {
-                                        await vm.eliminarNegocio(neg.id!);
-                                      }
-                                    },
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    const SizedBox(height: 12),
-                    ElevatedButton.icon(
-                      onPressed: () =>
-                          _mostrarDialogoCrearOEditarNegocio(context),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Agregar nuevo negocio'),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Future<void> _mostrarDialogoCrearOEditarNegocio(
-    BuildContext context, [
-    Negocio? negocio,
-  ]) async {
-    final nameCtrl = TextEditingController(text: negocio?.nombre ?? '');
-    final formKey = GlobalKey<FormState>();
-    final isEditing = negocio != null;
-
-    await showDialog(
-      context: context,
-      builder: (dCtx) => AlertDialog(
-        title: Text(isEditing ? 'Editar Negocio' : 'Nuevo Negocio'),
-        content: Form(
-          key: formKey,
-          child: TextFormField(
-            controller: nameCtrl,
-            autofocus: true,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Nombre del negocio',
-              hintText: 'Ej. Panadería, Taller, Cachuelos',
-            ),
-            validator: (v) {
-              if (v == null || v.trim().isEmpty) {
-                return 'Ingresa un nombre';
-              }
-              return null;
-            },
-          ),
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChangeNotifierProvider.value(
+          value: viewModel,
+          child: const CatalogBusinessScreen(),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dCtx),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              if (!formKey.currentState!.validate()) return;
-              final vm = context.read<CatalogWorkViewmodel>();
-              final nombre = nameCtrl.text.trim();
-
-              if (isEditing) {
-                await vm.actualizarNegocio(negocio.copyWith(nombre: nombre));
-              } else {
-                await vm.agregarNegocio(Negocio(nombre: nombre));
-              }
-
-              if (dCtx.mounted) {
-                Navigator.pop(dCtx);
-              }
-            },
-            child: Text(isEditing ? 'Guardar' : 'Crear'),
-          ),
-        ],
       ),
     );
   }
